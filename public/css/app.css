@@ -392,3 +392,10 @@ body.playing .rail { display: none; }
 .prv-word { position: absolute; left: 0; right: 0; bottom: 6%; display: flex; justify-content: center; gap: .2em; font-size: 4.4rem; font-weight: 900; letter-spacing: .42em; padding-left: .42em; color: #fff; text-shadow: 0 0 1.2rem rgba(255,190,90,.55), 0 .15rem .5rem rgba(0,0,0,.6); }
 .prv-word span { opacity: 0; transform: translateY(.8rem) scale(1.04); filter: blur(.35rem); }
 .prv-word.on span { animation: prLetter .7s ease-out forwards; }
+
+/* during the pre-roll: keep the title bar (series + episode) on top, hide the transport controls */
+.player.prerolling { cursor: default; }
+.player.prerolling .osd { opacity: 1; z-index: 61; }
+.player.prerolling .osd-bottom { display: none; }
+.player.prerolling .osd-top { pointer-events: auto; animation: prTopIn .6s ease-out .25s both; }
+@keyframes prTopIn { from { opacity: 0; transform: translateY(-1rem); } to { opacity: 1; transform: none; } }

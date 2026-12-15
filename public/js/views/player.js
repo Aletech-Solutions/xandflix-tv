@@ -63,9 +63,12 @@
       XF.clear(root).appendChild(layer);
       document.body.classList.add('playing');
       // Pre-roll ident: the stream loads underneath, playback starts when it ends.
+      // The title bar (series, episode) stays visible over the ident, like during playback.
       var prerollDone = false;
+      layer.classList.add('prerolling');
       var prerollP = XF.preroll(layer).then(function () {
         prerollDone = true;
+        layer.classList.remove('prerolling');
         if (XF.alive(token) && session && session.token === token && session.method) {
           var pp = video.play();
           if (pp && pp.catch) pp.catch(function () { layer.classList.add('paused'); showOsd(playBtn); });
