@@ -126,6 +126,12 @@
 
   api.views = function () { return api.get('/Users/' + api.uid() + '/Views').then(function (r) { return r.Items || []; }); };
   api.me = function () { return api.get('/Users/' + api.uid()); };
+  var cfgCache = {};
+  XF.userConfig = function () {
+    var id = api.uid();
+    if (!cfgCache[id]) cfgCache[id] = api.me().then(function (u) { return u.Configuration || {}; }).catch(function (e) { delete cfgCache[id]; throw e; });
+    return cfgCache[id];
+  };
   api.item = function (id) { return api.get('/Users/' + api.uid() + '/Items/' + id); };
   api.items = function (params) {
     var p = Object.assign({ Fields: FIELDS, EnableImageTypes: IMG_TYPES, ImageTypeLimit: 1, EnableTotalRecordCount: true }, params);
@@ -220,6 +226,18 @@
     var v = document.createElement('video');
     return !!(v.canPlayType && v.canPlayType(type).replace(/no/, ''));
   }
+  function mse(type) {
+    return !!(window.MediaSource && MediaSource.isTypeSupported && MediaSource.isTypeSupported(type));
+  }
+  // HLS output: always H.264 in MPEG-TS. hls.js cannot demux HEVC from MPEG-TS, and HEVC copied into
+  // fMP4 failed to decode in testing, so HEVC files that can't be played directly get converted to H.264.
+  function hlsProfile() {
+    var ac3Mse = mse('audio/mp4; codecs="ac-3"');
+    return { Type: 'Video', Protocol: 'hls', Context: 'Streaming', Container: 'ts', VideoCodec: 'h264', AudioCodec: 'aac' + (ac3Mse ? ',ac3' : ''),
+      MaxAudioChannels: '6', MinSegments: '1', BreakOnNonKeyFrames: true, CopyTimestamps: false };
+  }
+  api.hlsProfile = hlsProfile;
+
   api.deviceProfile = function () {
     var h264 = canPlay('video/mp4; codecs="avc1.640029"');
     var hevc = canPlay('video/mp4; codecs="hvc1.1.L120.90"') || canPlay('video/mp4; codecs="hev1.1.6.L93.B0"');
@@ -242,11 +260,7 @@
       MaxStaticBitrate: 100000000,
       MusicStreamingTranscodingBitrate: 384000,
       DirectPlayProfiles: direct,
-      TranscodingProfiles: [{
-        Container: 'ts', Type: 'Video', Protocol: 'hls', Context: 'Streaming',
-        VideoCodec: h264 ? 'h264' + (hevc ? ',hevc' : '') : 'h264', AudioCodec: 'aac' + (ac3 ? ',ac3' : ''),
-        MaxAudioChannels: '6', MinSegments: '1', BreakOnNonKeyFrames: true, CopyTimestamps: false
-      }],
+      TranscodingProfiles: [hlsProfile()],
       ContainerProfiles: [],
       CodecProfiles: [
         { Type: 'Video', Codec: 'h264', Conditions: [

@@ -173,7 +173,8 @@
       video.addEventListener('error', function () {
         var err = video.error;
         console.warn('video error', err);
-        if (!s.retried && s.method === 'DirectPlay') {
+        if (s.hls) return; // hls.js errors are handled in its ERROR handler
+        if (!s.retried) {
           s.retried = true;
           XF.toast('Formato não suportado aqui, convertendo…');
           load({ forceTranscode: true, startSec: position() });
@@ -252,7 +253,8 @@
         if (s.source && s.started) { s.stop(); s.started = false; }
         return api.playbackInfo(s.item.Id, {
           startTicks: Math.round(startSec * 1e7), audioIndex: s.audioIndex, subtitleIndex: s.subtitleIndex,
-          mediaSourceId: s.source ? s.source.Id : null, forceTranscode: opts.forceTranscode
+          // Jellyfin ignores AudioStreamIndex unless MediaSourceId is given too
+          mediaSourceId: s.source ? s.source.Id : ((s.item.MediaSources || [])[0] || {}).Id || s.item.Id, forceTranscode: opts.forceTranscode
         }).then(function (pb) {
           if (!XF.alive(token)) return;
           if (pb.ErrorCode) throw new Error(pb.ErrorCode);
@@ -282,7 +284,8 @@
             hls.on(window.Hls.Events.ERROR, function (ev, data) {
               if (!data.fatal) return;
               if (data.type === window.Hls.ErrorTypes.NETWORK_ERROR) { hls.startLoad(); return; }
-              if (data.type === window.Hls.ErrorTypes.MEDIA_ERROR) { hls.recoverMediaError(); return; }
+              if (data.type === window.Hls.ErrorTypes.MEDIA_ERROR && !s.recovered) { s.recovered = true; hls.recoverMediaError(); return; }
+              if (!s.retried) { s.retried = true; XF.toast('Convertendo o vídeo para este aparelho…'); load({ forceTranscode: true, startSec: position() }); return; }
               XF.toast('Erro de reprodução: ' + data.details);
             });
             hls.loadSource(url);
@@ -434,6 +437,21 @@
         XF.go('/play/' + id, true);
       }
 
+      // Jellyfin follows the user's audio language setting; when there is none it may pick a
+      // foreign track just because it can be copied. Then prefer Portuguese, else the default track.
+      function pickAudio(item) {
+        return XF.userConfig().then(function (cfg) {
+          if (cfg && cfg.AudioLanguagePreference) return null;
+          var src = (item.MediaSources || [])[0];
+          var audios = ((src && src.MediaStreams) || []).filter(function (x) { return x.Type === 'Audio'; });
+          if (audios.length < 2) return null;
+          var pt = audios.filter(function (a) { return /^(por|pob|pt|pt-br)$/i.test(a.Language || ''); })[0];
+          if (pt) return pt.Index;
+          var def = audios.filter(function (a) { return a.IsDefault; })[0];
+          return def ? def.Index : audios[0].Index;
+        }).catch(function () { return null; });
+      }
+
       /* ---------- start ---------- */
       return resolve(params[0]).then(function (item) {
         if (!XF.alive(token)) return;
@@ -451,7 +469,10 @@
           }).catch(function () {});
         }
         showOsd(seekbar);
-        return load({ startSec: startSec });
+        return pickAudio(item).then(function (idx) {
+          if (idx != null) s.audioIndex = idx;
+          return load({ startSec: startSec });
+        });
       }).catch(function (e) {
         if (!XF.alive(token)) return;
         XF.toast('Não foi possível reproduzir: ' + e.message);
