@@ -289,6 +289,8 @@ h1, h2, h3, p { margin: 0; }
 .menu-title { padding: 0 2.4rem; font-size: 1.7rem; font-weight: 800; }
 .menu-list { overflow-y: auto; scrollbar-width: none; display: flex; flex-direction: column; padding: 0 1.2rem; }
 .menu-list::-webkit-scrollbar { display: none; }
+.menu-section { padding: .9rem 1.2rem .5rem; color: var(--dim); font-size: 1rem; font-weight: 800; text-transform: uppercase; letter-spacing: .16em; }
+.menu-divider { margin-top: 1rem; padding-top: 1.5rem; border-top: .12rem solid var(--line); }
 .menu-item { display: flex; align-items: center; gap: .9rem; min-height: 3.6rem; padding: .5rem 1.2rem; border-radius: .55rem; font-size: 1.25rem; color: #dcdce2; }
 .menu-item.is-focused { background: #fff; color: #0a0a0a; }
 .menu-check { width: 1.6rem; display: inline-flex; }

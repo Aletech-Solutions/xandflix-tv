@@ -97,7 +97,7 @@
   /* ---------- image with graceful fallback ---------- */
   XF.img = function (src, alt, cls) {
     if (!src) return null;
-    var im = h('img' + (cls ? '.' + cls : ''), { src: src, alt: alt || '', decoding: 'async', draggable: false });
+    var im = h('img' + (cls ? '.' + cls : ''), { src: src, alt: alt || '', decoding: 'async', loading: 'lazy', draggable: false });
     im.addEventListener('error', function () {
       var card = im.closest('.card');
       if (card && card._xfItem && !im.classList.contains('blur')) {
@@ -178,7 +178,7 @@
     Promise.resolve(items).then(function (list) {
       list = (list || []).filter(Boolean);
       XF.clear(track);
-      if (!list.length) { row.remove(); XF.emit('row-removed', row); return; }
+      if (list.length < (opts.minItems || 1)) { row.remove(); XF.emit('row-removed', row); return; }
       list.forEach(function (it) { track.appendChild((opts.poster ? XF.posterCard : XF.wideCard)(it, opts)); });
       if (opts.onFill) opts.onFill(row);
     }).catch(function (e) { console.warn(title, e); row.remove(); });
@@ -198,10 +198,15 @@
     }
     var selected = null;
     options.forEach(function (o) {
+      // {section: 'Título'} draws a divider line with a heading (not focusable)
+      if (o.section) {
+        list.appendChild(h('div.menu-section' + (list.children.length ? '.menu-divider' : ''), o.section));
+        return;
+      }
       var b = h('button.menu-item.focusable' + (o.selected ? '.selected' : ''), {
         type: 'button', onclick: function () { close(); onPick(o.value, o); }
       }, h('span.menu-check', o.selected ? XF.icon('check') : null), h('span', o.label), o.hint ? h('span.menu-hint', o.hint) : null);
-      if (o.selected) selected = b;
+      if (o.selected && !selected) selected = b;
       list.appendChild(b);
     });
     function keyFn(k) { if (k === 'back') { close(); return true; } return false; }

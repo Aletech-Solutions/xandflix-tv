@@ -71,6 +71,36 @@
     };
   }
 
+  // Highly rated titles of one library, shuffled so the row changes between visits.
+  function topIn(view) {
+    var types = view.CollectionType === 'movies' ? 'Movie' : view.CollectionType === 'tvshows' ? 'Series' : 'Movie,Series';
+    return api.items({ ParentId: view.Id, Recursive: true, IncludeItemTypes: types, SortBy: 'CommunityRating,Random', SortOrder: 'Descending', MinCommunityRating: 7, Limit: 60, ImageTypes: 'Primary' })
+      .then(function (r) {
+        var list = r.Items || [];
+        for (var i = list.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = list[i]; list[i] = list[j]; list[j] = t; }
+        return list.slice(0, 24);
+      });
+  }
+  // Last things the user watched (series instead of single episodes), each with its similar titles.
+  function becauseYouWatched(n) {
+    return api.items({ Recursive: true, IncludeItemTypes: 'Movie,Episode', Filters: 'IsPlayed', SortBy: 'DatePlayed', SortOrder: 'Descending', Limit: 40, Fields: 'SeriesInfo' })
+      .then(function (r) {
+        var seen = {}, picks = [];
+        (r.Items || []).forEach(function (it) {
+          var id = it.Type === 'Episode' ? it.SeriesId : it.Id;
+          var name = it.Type === 'Episode' ? it.SeriesName : it.Name;
+          if (!id || seen[id] || picks.length >= n) return;
+          seen[id] = 1;
+          picks.push({ id: id, name: name });
+        });
+        return Promise.all(picks.map(function (p) {
+          return api.similar(p.id).then(function (items) {
+            return { name: p.name, items: items.filter(function (x) { return !(x.UserData && x.UserData.Played); }) };
+          }).catch(function () { return null; });
+        }));
+      }).then(function (list) { return list.filter(function (b) { return b && b.items.length >= 4; }); });
+  }
+
   var offs = [];
   var Home = {
     enter: function (root, params, token) {
@@ -156,10 +186,37 @@
           add(XF.row('Novidades em ' + v.Name, api.latest(v.Id, 24), { onFill: onFill }));
         });
         var col = views.filter(function (v) { return v.CollectionType === 'boxsets'; })[0];
-        return api.get('/Genres', { UserId: api.uid(), IncludeItemTypes: 'Movie,Series', Recursive: true, SortBy: 'Random', Limit: 4 }).then(function (g) {
+        var libs = views.filter(function (v) { return v.CollectionType !== 'boxsets'; });
+
+        // "Porque você assistiu X": titles similar to what this user watched last
+        var because = becauseYouWatched(3);
+        var slots = [h('div'), h('div'), h('div')];
+        // order below the Novidades rows: because #1, Em alta per library, because #2, launches, because #3
+        add(slots[0]);
+        add(XF.row('Lançamentos', api.items({ Recursive: true, IncludeItemTypes: 'Movie,Series', SortBy: 'PremiereDate', SortOrder: 'Descending', MaxPremiereDate: new Date().toISOString(), ImageTypes: 'Primary', Limit: 24 }).then(function (r) { return r.Items; }), { onFill: onFill }));
+        libs.slice(0, 3).forEach(function (v) {
+          add(XF.row('Em alta em ' + v.Name, topIn(v), { onFill: onFill }));
+        });
+        add(slots[1]);
+        libs.slice(3).forEach(function (v) {
+          add(XF.row('Em alta em ' + v.Name, topIn(v), { onFill: onFill }));
+        });
+        add(slots[2]);
+        because.then(function (list) {
           if (!XF.alive(token)) return;
-          (g.Items || []).forEach(function (genre) {
-            add(XF.row(genre.Name, api.items({ Recursive: true, IncludeItemTypes: 'Movie,Series', Genres: genre.Name, SortBy: 'Random', Limit: 24 }).then(function (r) { return r.Items; }), { onFill: onFill }));
+          slots.forEach(function (slot, i) {
+            var b = list[i];
+            if (!b) { slot.remove(); return; }
+            slot.replaceWith(XF.row('Porque você assistiu ' + b.name, b.items, { onFill: onFill }));
+          });
+        }).catch(function () { slots.forEach(function (x) { x.remove(); }); });
+
+        // Genre rows: only real genres with enough titles (the library also has tag-like genres with 1-2 items)
+        return api.get('/Genres', { UserId: api.uid(), IncludeItemTypes: 'Movie,Series', Recursive: true, Fields: 'ItemCounts', SortBy: 'Random', Limit: 60 }).then(function (g) {
+          if (!XF.alive(token)) return;
+          var big = (g.Items || []).filter(function (x) { return (x.MovieCount || 0) + (x.SeriesCount || 0) >= 15; }).slice(0, 4);
+          big.forEach(function (genre) {
+            add(XF.row(genre.Name, api.items({ Recursive: true, IncludeItemTypes: 'Movie,Series', Genres: genre.Name, SortBy: 'Random', Limit: 24 }).then(function (r) { return r.Items; }), { onFill: onFill, minItems: 8 }));
           });
           if (col) add(XF.row('Coleções', api.items({ ParentId: col.Id, SortBy: 'Random', Limit: 24 }).then(function (r) { return r.Items; }), { poster: true, onFill: onFill }));
         });

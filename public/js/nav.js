@@ -127,6 +127,8 @@
       var sameRow = curRow && el.closest('[data-nav-row]') === curRow;
       if ((dir === 'left' || dir === 'right') && curRow && !sameRow && cross > c.height / 2) return;
       var score = main + cross * (dir === 'left' || dir === 'right' ? 3 : 1.2);
+      // left/right: anything on the same line beats things above or below, however close
+      if ((dir === 'left' || dir === 'right') && (r.bottom <= c.top + 2 || r.top >= c.bottom - 2)) score += 1e4;
       if (sameRow && (dir === 'left' || dir === 'right')) score -= 1e5;
       if (score < bestScore) { bestScore = score; best = el; }
     });

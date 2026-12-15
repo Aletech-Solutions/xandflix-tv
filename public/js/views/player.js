@@ -371,10 +371,12 @@
         var audios = streams.filter(function (x) { return x.Type === 'Audio'; });
         var subs = streams.filter(function (x) { return x.Type === 'Subtitle'; });
         var opts = [];
-        audios.forEach(function (a) { opts.push({ label: 'Áudio: ' + streamLabel(a), value: { audio: a.Index }, selected: a.Index === s.audioIndex }); });
-        opts.push({ label: 'Legendas: desligadas', value: { sub: -1 }, selected: s.subtitleIndex === -1 || s.subtitleIndex == null });
+        opts.push({ section: 'Áudio' });
+        audios.forEach(function (a) { opts.push({ label: streamLabel(a), value: { audio: a.Index }, selected: a.Index === s.audioIndex }); });
+        opts.push({ section: 'Legendas' });
+        opts.push({ label: 'Desligadas', value: { sub: -1 }, selected: s.subtitleIndex === -1 || s.subtitleIndex == null });
         subs.forEach(function (x) {
-          opts.push({ label: 'Legenda: ' + streamLabel(x), value: { sub: x.Index }, selected: x.Index === s.subtitleIndex, hint: x.IsTextSubtitleStream ? '' : 'imagem' });
+          opts.push({ label: streamLabel(x), value: { sub: x.Index }, selected: x.Index === s.subtitleIndex, hint: x.IsTextSubtitleStream ? '' : 'imagem' });
         });
         layer.classList.add('menu-open');
         clearTimeout(s.hideTimer);
