@@ -38,7 +38,7 @@
   var Player = {
     enter: function (root, params, token) {
       var fromStart = params[1] === 'start';
-      var video = h('video.video', { playsInline: true, autoplay: true, preload: 'auto', crossOrigin: 'anonymous' });
+      var video = h('video.video', { playsInline: true, autoplay: false, preload: 'auto', crossOrigin: 'anonymous' });
       var titleEl = h('div.osd-title');
       var subEl = h('div.osd-sub');
       var timeCur = h('span.osd-time');
@@ -62,6 +62,15 @@
       var layer = h('div.player', { dataset: { navScope: '' } }, video, bigIcon, loading, upNext, osd);
       XF.clear(root).appendChild(layer);
       document.body.classList.add('playing');
+      // Pre-roll ident: the stream loads underneath, playback starts when it ends.
+      var prerollDone = false;
+      var prerollP = XF.preroll(layer).then(function () {
+        prerollDone = true;
+        if (XF.alive(token) && session && session.token === token && session.method) {
+          var pp = video.play();
+          if (pp && pp.catch) pp.catch(function () { layer.classList.add('paused'); showOsd(playBtn); });
+        }
+      });
 
       var s = session = {
         token: token, video: video, item: null, source: null, playSessionId: null, method: null,
@@ -186,6 +195,7 @@
       /* ---------- remote keys ---------- */
       XF.nav.onKey(function (k) {
         if (!XF.alive(token)) return false;
+        if (!prerollDone) return false; // the ident's own handler skips it
         if (layer.classList.contains('menu-open')) return false;
         var osdOn = layer.classList.contains('osd-on');
         var cur = XF.nav.current();
@@ -299,8 +309,12 @@
               });
             }
           }
-          var p = video.play();
-          if (p && p.catch) p.catch(function () { layer.classList.add('paused'); showOsd(playBtn); });
+          if (prerollDone) {
+            var p = video.play();
+            if (p && p.catch) p.catch(function () { layer.classList.add('paused'); showOsd(playBtn); });
+          } else {
+            video.autoplay = false;
+          }
           applyTextTrack();
         });
       }
@@ -470,7 +484,7 @@
             btnNext.style.display = '';
           }).catch(function () {});
         }
-        showOsd(seekbar);
+        if (prerollDone) showOsd(seekbar);
         return pickAudio(item).then(function (idx) {
           if (idx != null) s.audioIndex = idx;
           return load({ startSec: startSec });
