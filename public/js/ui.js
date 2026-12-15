@@ -98,7 +98,15 @@
   XF.img = function (src, alt, cls) {
     if (!src) return null;
     var im = h('img' + (cls ? '.' + cls : ''), { src: src, alt: alt || '', decoding: 'async', loading: 'lazy', draggable: false });
+    var tries = 0;
     im.addEventListener('error', function () {
+      // A failed load is usually transient (server busy, connection cut by a restart): retry with a
+      // cache-busting parameter before giving up on the picture.
+      if (tries < 3) {
+        tries++;
+        setTimeout(function () { if (im.isConnected) im.src = src + (src.indexOf('?') >= 0 ? '&' : '?') + 'retry=' + tries + '-' + Date.now(); }, 1200 * tries);
+        return;
+      }
       var card = im.closest('.card');
       if (card && card._xfItem && !im.classList.contains('blur')) {
         im.replaceWith(h('div.card-fallback', h('span', XF.cardTitle(card._xfItem))));
