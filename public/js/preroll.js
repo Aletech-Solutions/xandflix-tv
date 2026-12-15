@@ -1,5 +1,5 @@
 /* Xandflix TV - pre-roll ident played before every title (about 3 s, any key skips).
- * Pure CSS/DOM animation + a WebAudio sound, so there is no video file to load on the TV.
+ * Default: a cinematic MiniMax H3 clip (media/preroll.mp4); falls back to the CSS/WebAudio ident.
  * The stream loads underneath while it runs.
  */
 (function () {
@@ -49,9 +49,8 @@
     } catch (e) { /* no sound is fine */ }
   }
 
-  // Returns a promise that resolves when the ident ends (or is skipped).
-  XF.preroll = function (parent) {
-    if (XF.store.get('preroll', true) === false) return Promise.resolve();
+  // The classic CSS ident (also the fallback when the video can't play).
+  function cssIdent(parent, finish) {
     var letters = 'XANDFLIX'.split('').map(function (c, i) { return h('span', { style: { animationDelay: (1.05 + i * 0.045) + 's' } }, c); });
     var el = h('div.preroll', { 'aria-hidden': 'true' },
       h('div.pr-streaks', h('i'), h('i'), h('i'), h('i'), h('i')),
@@ -60,21 +59,57 @@
         h('div.pr-word', letters)));
     parent.appendChild(el);
     sound();
+    el.addEventListener('click', finish);
+    return { el: el, timer: setTimeout(finish, 3100) };
+  }
+
+  // The cinematic ident: a MiniMax H3 clip with its own score, wordmark laid over the last seconds.
+  var VIDEO = 'media/preroll.mp4';
+  function videoIdent(parent, finish, fallback) {
+    var letters = 'XANDFLIX'.split('').map(function (c, i) { return h('span', { style: { animationDelay: (i * 0.06) + 's' } }, c); });
+    var word = h('div.prv-word', letters);
+    var v = h('video.prv-video', { src: VIDEO, playsinline: '', preload: 'auto' });
+    var el = h('div.preroll.prv', { 'aria-hidden': 'true' }, v, h('div.prv-vignette'), word);
+    parent.appendChild(el);
+    var started = false, failed = false;
+    function fail() { if (started || failed) return; failed = true; el.remove(); fallback(); }
+    var guard = setTimeout(fail, 3000);           // slow network or no decoder: don't keep a black screen
+    v.addEventListener('error', fail);
+    v.addEventListener('playing', function () { started = true; clearTimeout(guard); });
+    v.addEventListener('timeupdate', function () {
+      if (v.duration && v.currentTime > v.duration - 2.6) word.classList.add('on');
+    });
+    v.addEventListener('ended', finish);
+    el.addEventListener('click', finish);
+    var p = v.play();
+    if (p && p.catch) p.catch(function () { v.muted = true; v.play().catch(fail); });  // autoplay policy: play muted
+    return { el: el, video: v, timer: setTimeout(finish, 12000) };
+  }
+
+  // Returns a promise that resolves when the ident ends (or is skipped).
+  // Setting 'preroll': false = off, 'classic' = CSS ident, anything else = cinematic video.
+  XF.preroll = function (parent) {
+    var mode = XF.store.get('preroll', true);
+    if (mode === false) return Promise.resolve();
     return new Promise(function (resolve) {
-      var done = false;
+      var done = false, cur = null;
       function finish() {
         if (done) return;
         done = true;
-        clearTimeout(timer);
+        clearTimeout(cur && cur.timer);
         XF.nav.handlers = XF.nav.handlers.filter(function (f) { return f !== skip; });
-        el.classList.add('pr-out');
-        setTimeout(function () { el.remove(); }, 450);
+        if (cur) {
+          var el = cur.el, v = cur.video;
+          el.classList.add('pr-out');
+          if (v) { var g = setInterval(function () { v.volume = Math.max(0, v.volume - 0.15); }, 60); setTimeout(function () { clearInterval(g); v.pause(); v.removeAttribute('src'); v.load(); }, 450); }
+          setTimeout(function () { el.remove(); }, 450);
+        }
         resolve();
       }
       function skip(k) { if (k === 'back') return false; finish(); return true; }
       XF.nav.onKey(skip);
-      el.addEventListener('click', finish);
-      var timer = setTimeout(finish, 3100);
+      cur = mode === 'classic' ? cssIdent(parent, finish)
+        : videoIdent(parent, finish, function () { if (!done) cur = cssIdent(parent, finish); });
     });
   };
 })();

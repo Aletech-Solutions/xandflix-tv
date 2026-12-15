@@ -1,3 +1,8 @@
 node_modules/
 shots/
 .env
+preroll-src/h3/
+preroll-src/key/
+preroll-src/*.mp4
+preroll-src/*.jpg
+preroll-src/face16.png
