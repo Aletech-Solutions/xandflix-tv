@@ -1,0 +1,10 @@
+{
+  "name": "Xandflix",
+  "short_name": "Xandflix",
+  "start_url": "./#/home",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#08080a",
+  "theme_color": "#08080a",
+  "icons": [{ "src": "img/icon.svg", "sizes": "any", "type": "image/svg+xml" }]
+}

@@ -1,0 +1,17 @@
+# Xandflix TV on the Jellyfin host (.13). Deploy: rsync this folder, then
+#   DOCKER_HOST=unix:///var/run/docker.sock docker compose -p xandflix-tv up -d
+services:
+  web:
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    ports:
+      - "${XF_PORT:-8097}:80"
+    environment:
+      JELLYFIN_URL: ${JELLYFIN_URL:-http://192.168.0.13:8096}
+      NGINX_ENVSUBST_FILTER: "^JELLYFIN_"
+    volumes:
+      - ./public:/usr/share/nginx/html:ro
+      - ./nginx.conf:/etc/nginx/templates/default.conf.template:ro
+    logging:
+      driver: json-file
+      options: { max-size: "5m", max-file: "2" }
