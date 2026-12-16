@@ -26,10 +26,8 @@
 
   function visible(el) {
     if (!el.isConnected || el.disabled) return false;
-    var r = el.getBoundingClientRect();
-    if (r.width === 0 && r.height === 0) return false;
-    var cs = getComputedStyle(el);
-    return cs.visibility !== 'hidden' && cs.display !== 'none';
+    // cheap check (no getComputedStyle per element: it forces style recalc for every card on every key press)
+    return (el.offsetWidth !== 0 || el.offsetHeight !== 0) && el.getClientRects().length > 0;
   }
   function scopeRoot() {
     var scopes = document.querySelectorAll('[data-nav-scope]');
@@ -107,12 +105,29 @@
   /* Pick the best element in a direction from the current one. */
   nav.move = function (dir) {
     var cur = nav.current();
-    var list = candidates();
-    if (!cur) { if (list.length) nav.focus(list[0]); return true; }
+    if (!cur) { var all = candidates(); if (all.length) nav.focus(all[0]); return true; }
+    var curRow = cur.closest('[data-nav-row]');
+    // Left/right inside a row only needs that row's cards, not every card on the page.
+    if ((dir === 'left' || dir === 'right') && curRow) {
+      var inRow = curRow.querySelectorAll('.focusable'), rowList = [];
+      for (var q = 0; q < inRow.length; q++) if (visible(inRow[q])) rowList.push(inRow[q]);
+      var hit = pick(cur, dir, rowList, curRow);
+      if (hit) { nav.focus(hit); return true; }
+    }
+    var best = pick(cur, dir, candidates(), curRow);
+    if (!best) return false;
+    // entering another group vertically: return to that group's remembered element
+    var g = group(best);
+    if (g && g !== group(cur) && (dir === 'up' || dir === 'down' || g.hasAttribute('data-nav-remember-h'))) {
+      if (g._xfLast && g._xfLast.isConnected && visible(g._xfLast)) best = g._xfLast;
+    }
+    nav.focus(best);
+    return true;
+  };
+  function pick(cur, dir, list, curRow) {
     var c = cur.getBoundingClientRect();
     var cx = c.left + c.width / 2, cy = c.top + c.height / 2;
     var best = null, bestScore = Infinity;
-    var curRow = cur.closest('[data-nav-row]');
     list.forEach(function (el) {
       if (el === cur) return;
       var r = el.getBoundingClientRect();
@@ -132,15 +147,8 @@
       if (sameRow && (dir === 'left' || dir === 'right')) score -= 1e5;
       if (score < bestScore) { bestScore = score; best = el; }
     });
-    if (!best) return false;
-    // entering another group vertically: return to that group's remembered element
-    var g = group(best);
-    if (g && g !== group(cur) && (dir === 'up' || dir === 'down' || g.hasAttribute('data-nav-remember-h'))) {
-      if (g._xfLast && g._xfLast.isConnected && visible(g._xfLast)) best = g._xfLast;
-    }
-    nav.focus(best);
-    return true;
-  };
+    return best;
+  }
 
   function keyName(e) {
     return NAMES[e.key] || KEYS[e.keyCode];
