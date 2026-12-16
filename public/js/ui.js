@@ -60,7 +60,7 @@
     var acc = XF.accounts.current();
     var list = h('nav.rail-list');
     var rail = h('aside.rail', { dataset: { navGroup: 'rail' }, 'data-nav-remember-h': '' },
-      h('div.rail-brand', h('span.brand-mark', 'X'), h('span.brand-word', 'XANDFLIX')),
+      h('div.rail-brand', h('img.brand-mark', { src: 'img/xandflix-mark.svg', alt: '' }), h('img.brand-word', { src: 'img/xandflix-wordmark.svg', alt: 'Xandflix' })),
       list);
     function item(id, label, icon, path) {
       var el = h('a.rail-item.focusable' + (active === id ? '.active' : ''), {

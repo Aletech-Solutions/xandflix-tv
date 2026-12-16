@@ -47,7 +47,7 @@
       grid.appendChild(h('button.profile.profile-add.focusable', { type: 'button', onclick: function () { XF.go('/login'); } },
         h('div.avatar.avatar-add', XF.icon('plus')), h('span.profile-name', 'Adicionar perfil')));
       var page = h('main.page.page-profiles',
-        h('div.profiles-brand', h('span.brand-mark', 'X'), h('span.brand-word', 'XANDFLIX')),
+        h('div.profiles-brand', h('img.brand-mark', { src: 'img/xandflix-mark.svg', alt: '' }), h('img.brand-word', { src: 'img/xandflix-wordmark.svg', alt: 'Xandflix' })),
         title, grid, h('div.profiles-actions', manageBtn));
       XF.clear(root).appendChild(page);
       var cur = XF.accounts.current();
@@ -90,7 +90,7 @@
       var pwPanel = h('section.login-panel', h('h2', 'Entrar com usuário e senha'), form);
 
       var page = h('main.page.page-login',
-        h('div.profiles-brand', h('span.brand-mark', 'X'), h('span.brand-word', 'XANDFLIX')),
+        h('div.profiles-brand', h('img.brand-mark', { src: 'img/xandflix-mark.svg', alt: '' }), h('img.brand-word', { src: 'img/xandflix-wordmark.svg', alt: 'Xandflix' })),
         h('div.login-panels', { dataset: { navGroup: '' } }, qcPanel, h('div.login-or', 'ou'), pwPanel),
         hasAccounts ? h('div.profiles-actions', XF.button('Voltar aos perfis', 'chevronLeft', function () { XF.go('/profiles', true); }, { cls: 'btn-ghost' })) : null);
       XF.clear(root).appendChild(page);
