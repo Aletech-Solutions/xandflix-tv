@@ -7,11 +7,15 @@ services:
     ports:
       - "${XF_PORT:-8097}:80"
     environment:
-      JELLYFIN_URL: ${JELLYFIN_URL:-http://192.168.0.13:8096}
+      JELLYFIN_HOSTPORT: ${JELLYFIN_HOSTPORT:-192.168.0.13:8096}
       NGINX_ENVSUBST_FILTER: "^JELLYFIN_"
     volumes:
       - ./public:/usr/share/nginx/html:ro
       - ./nginx.conf:/etc/nginx/templates/default.conf.template:ro
+      - xf-img-cache:/var/cache/nginx/xf-img
     logging:
       driver: json-file
       options: { max-size: "5m", max-file: "2" }
+
+volumes:
+  xf-img-cache:
