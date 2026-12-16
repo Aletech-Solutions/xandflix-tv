@@ -84,6 +84,22 @@
   };
   XF.emit = function (ev, data) { (listeners[ev] || []).forEach(function (fn) { fn(data); }); };
 
+  /* ---------- lazy vendor script: hls.js is only needed once the player starts ---------- */
+  var hlsP = null;
+  XF.loadHls = function () {
+    if (window.Hls) return Promise.resolve();
+    if (!hlsP) {
+      hlsP = new Promise(function (resolve) {
+        var sc = document.createElement('script');
+        sc.src = 'vendor/hls.min.js';
+        sc.onload = resolve;
+        sc.onerror = function () { hlsP = null; resolve(); }; // player falls back to native playback
+        document.head.appendChild(sc);
+      });
+    }
+    return hlsP;
+  };
+
   /* ---------- toast ---------- */
   var toastTimer;
   XF.toast = function (msg, ms) {

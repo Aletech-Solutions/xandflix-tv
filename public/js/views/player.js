@@ -264,11 +264,12 @@
         var startSec = opts.startSec || 0;
         loading.style.display = '';
         if (s.source && s.started) { s.stop(); s.started = false; }
-        return api.playbackInfo(s.item.Id, {
+        return Promise.all([api.playbackInfo(s.item.Id, {
           startTicks: Math.round(startSec * 1e7), audioIndex: s.audioIndex, subtitleIndex: s.subtitleIndex,
           // Jellyfin ignores AudioStreamIndex unless MediaSourceId is given too
           mediaSourceId: s.source ? s.source.Id : ((s.item.MediaSources || [])[0] || {}).Id || s.item.Id, forceTranscode: opts.forceTranscode
-        }).then(function (pb) {
+        }), XF.loadHls()]).then(function (res) {
+          var pb = res[0];
           if (!XF.alive(token)) return;
           if (pb.ErrorCode) throw new Error(pb.ErrorCode);
           var src = pb.MediaSources[0];
