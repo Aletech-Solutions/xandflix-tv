@@ -134,7 +134,7 @@
   };
   api.item = function (id) { return api.get('/Users/' + api.uid() + '/Items/' + id); };
   api.items = function (params) {
-    var p = Object.assign({ Fields: FIELDS, EnableImageTypes: IMG_TYPES, ImageTypeLimit: 1, EnableTotalRecordCount: true }, params);
+    var p = Object.assign({ Fields: FIELDS, EnableImageTypes: IMG_TYPES, ImageTypeLimit: 1, EnableTotalRecordCount: false }, params);
     return api.get('/Users/' + api.uid() + '/Items', p);
   };
   api.resume = function (limit) {

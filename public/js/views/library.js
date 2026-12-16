@@ -47,7 +47,7 @@
         var filt = FILTERS.filter(function (f) { return f.id === state.filter; })[0] || FILTERS[0];
         var q = {
           ParentId: id, Recursive: true, IncludeItemTypes: typesFor(view), SortBy: sort.by, SortOrder: sort.order,
-          StartIndex: start, Limit: PAGE, Filters: filt.filter, Genres: state.genre || null
+          StartIndex: start, Limit: PAGE, EnableTotalRecordCount: true, Filters: filt.filter, Genres: state.genre || null
         };
         if (view.CollectionType === 'boxsets') q.Recursive = false;
         return api.items(q).then(function (r) {

@@ -116,7 +116,7 @@
         if (!featured) return;
         page.classList.remove('previewing');
         XF.clear(billboard).appendChild(billboardInfo(featured, true));
-        setBackdrop(api.backdrop(featured));
+        setBackdrop(api.backdrop(featured, 1280));
       }
       var previewTimer = null;
       function preview(item) {
@@ -125,7 +125,7 @@
           if (!XF.alive(token)) return;
           page.classList.add('previewing');
           XF.clear(billboard).appendChild(billboardInfo(item, false));
-          setBackdrop(api.backdrop(item));
+          setBackdrop(api.backdrop(item, 1280));
         }, 180);
       }
       offs.push(XF.on('focus', function (el) {
@@ -169,57 +169,82 @@
         }
       }).catch(function () {});
 
-      function add(row) { rows.appendChild(row); return row; }
+      // Rows are lazy: only the first few (plus a few ahead of the focused one) fetch data and images.
+      var AHEAD = 4, curIdx = -1;
+      function pump() {
+        var kids = rows.children;
+        for (var i = 0; i < kids.length && i <= curIdx + AHEAD; i++) if (kids[i].xfLoad) kids[i].xfLoad();
+      }
+      offs.push(XF.on('focus', function (el) {
+        if (!XF.alive(token) || !rows.contains(el)) return;
+        var row = el.closest('.row');
+        curIdx = row ? Array.prototype.indexOf.call(rows.children, row) : curIdx;
+        pump();
+      }));
+      offs.push(XF.on('row-removed', function () { if (XF.alive(token)) setTimeout(pump, 0); }));
+      function add(title, fn, opts) {
+        opts = opts || {};
+        opts.lazy = true; opts.onFill = onFill;
+        var row = XF.row(title, fn, opts);
+        rows.appendChild(row);
+        pump();
+        return row;
+      }
       var firstRowFocus = false;
       function onFill(row) {
         // no billboard (nothing featured yet): start in the first filled row
         if (!firstRowFocus && !featured && !XF.nav.current()) { firstRowFocus = true; XF.nav.first(row); }
+        pump();
       }
-      add(XF.row('Continuar assistindo', api.resume(24), { onOpen: XF.playItem, onFill: onFill }));
-      add(XF.row('Próximos episódios', api.nextUp(), { onOpen: XF.playItem, onFill: onFill }));
-      add(XF.row('Minha lista', api.items({ Filters: 'IsFavorite', Recursive: true, IncludeItemTypes: 'Movie,Series,BoxSet', SortBy: 'DateCreated', SortOrder: 'Descending', Limit: 24 }).then(function (r) { return r.Items; }), { onFill: onFill }));
-      add(XF.row('Em alta no Xandflix', api.items({ Recursive: true, IncludeItemTypes: 'Movie,Series', SortBy: 'Random', MinCommunityRating: 7.2, ImageTypes: 'Backdrop', Limit: 24 }).then(function (r) { return r.Items; }), { onFill: onFill }));
+      function rowItems(q) { return function () { return api.items(q).then(function (r) { return r.Items; }); }; }
+      add('Continuar assistindo', function () { return api.resume(24); }, { onOpen: XF.playItem });
+      add('Próximos episódios', function () { return api.nextUp(); }, { onOpen: XF.playItem });
+      add('Minha lista', rowItems({ Filters: 'IsFavorite', Recursive: true, IncludeItemTypes: 'Movie,Series,BoxSet', SortBy: 'DateCreated', SortOrder: 'Descending', Limit: 24 }));
+      add('Em alta no Xandflix', rowItems({ Recursive: true, IncludeItemTypes: 'Movie,Series', SortBy: 'Random', MinCommunityRating: 7.2, ImageTypes: 'Backdrop', Limit: 24 }));
       XF.loadViews().then(function (views) {
         if (!XF.alive(token)) return;
         views.forEach(function (v) {
           if (v.CollectionType === 'boxsets') return;
-          add(XF.row('Novidades em ' + v.Name, api.latest(v.Id, 24), { onFill: onFill }));
+          add('Novidades em ' + v.Name, function () { return api.latest(v.Id, 24); });
         });
         var col = views.filter(function (v) { return v.CollectionType === 'boxsets'; })[0];
         var libs = views.filter(function (v) { return v.CollectionType !== 'boxsets'; });
 
-        // "Porque você assistiu X": titles similar to what this user watched last
-        var because = becauseYouWatched(3);
-        var slots = [h('div'), h('div'), h('div')];
-        // order below the Novidades rows: because #1, Em alta per library, because #2, launches, because #3
-        add(slots[0]);
-        add(XF.row('Lançamentos', api.items({ Recursive: true, IncludeItemTypes: 'Movie,Series', SortBy: 'PremiereDate', SortOrder: 'Descending', MaxPremiereDate: new Date().toISOString(), ImageTypes: 'Primary', Limit: 24 }).then(function (r) { return r.Items; }), { onFill: onFill }));
-        libs.slice(0, 3).forEach(function (v) {
-          add(XF.row('Em alta em ' + v.Name, topIn(v), { onFill: onFill }));
-        });
-        add(slots[1]);
-        libs.slice(3).forEach(function (v) {
-          add(XF.row('Em alta em ' + v.Name, topIn(v), { onFill: onFill }));
-        });
-        add(slots[2]);
-        because.then(function (list) {
-          if (!XF.alive(token)) return;
-          slots.forEach(function (slot, i) {
-            var b = list[i];
-            if (!b) { slot.remove(); return; }
-            slot.replaceWith(XF.row('Porque você assistiu ' + b.name, b.items, { onFill: onFill }));
-          });
-        }).catch(function () { slots.forEach(function (x) { x.remove(); }); });
+        // "Porque você assistiu X": titles similar to what this user watched last (fetched once, on first use)
+        var becauseP = null;
+        function because(i) {
+          return function () {
+            if (!becauseP) becauseP = becauseYouWatched(3);
+            return becauseP.then(function (list) {
+              var b = list[i];
+              return b ? { title: 'Porque você assistiu ' + b.name, items: b.items } : [];
+            });
+          };
+        }
+        // order below the Novidades rows: because #1, Lançamentos, Em alta per library, because #2, because #3
+        add('Porque você assistiu…', because(0));
+        add('Lançamentos', rowItems({ Recursive: true, IncludeItemTypes: 'Movie,Series', SortBy: 'PremiereDate', SortOrder: 'Descending', MaxPremiereDate: new Date().toISOString(), ImageTypes: 'Primary', Limit: 24 }));
+        libs.slice(0, 3).forEach(function (v) { add('Em alta em ' + v.Name, function () { return topIn(v); }); });
+        add('Porque você assistiu…', because(1));
+        libs.slice(3).forEach(function (v) { add('Em alta em ' + v.Name, function () { return topIn(v); }); });
+        add('Porque você assistiu…', because(2));
+        if (col) add('Coleções', rowItems({ ParentId: col.Id, SortBy: 'Random', Limit: 24 }), { poster: true });
 
-        // Genre rows: only real genres with enough titles (the library also has tag-like genres with 1-2 items)
-        return api.get('/Genres', { UserId: api.uid(), IncludeItemTypes: 'Movie,Series', Recursive: true, Fields: 'ItemCounts', SortBy: 'Random', Limit: 60 }).then(function (g) {
+        // Genre rows: only real genres with enough titles (the library also has tag-like genres with 1-2 items).
+        // The genre list is a heavy query, so it waits until the first rows have settled.
+        var genreRows = [];
+        function addGenres() {
           if (!XF.alive(token)) return;
-          var big = (g.Items || []).filter(function (x) { return (x.MovieCount || 0) + (x.SeriesCount || 0) >= 15; }).slice(0, 4);
-          big.forEach(function (genre) {
-            add(XF.row(genre.Name, api.items({ Recursive: true, IncludeItemTypes: 'Movie,Series', Genres: genre.Name, SortBy: 'Random', Limit: 24 }).then(function (r) { return r.Items; }), { onFill: onFill, minItems: 8 }));
+          return api.get('/Genres', { UserId: api.uid(), IncludeItemTypes: 'Movie,Series', Recursive: true, Fields: 'ItemCounts', SortBy: 'Random', Limit: 60 }).then(function (g) {
+            if (!XF.alive(token)) return;
+            var big = (g.Items || []).filter(function (x) { return (x.MovieCount || 0) + (x.SeriesCount || 0) >= 15; }).slice(0, 4);
+            big.forEach(function (genre) {
+              var r = add(genre.Name, rowItems({ Recursive: true, IncludeItemTypes: 'Movie,Series', Genres: genre.Name, SortBy: 'Random', Limit: 24 }), { minItems: 8 });
+              if (col) { var c = rows.querySelector('.row-poster'); if (c) rows.insertBefore(r, c); }
+            });
           });
-          if (col) add(XF.row('Coleções', api.items({ ParentId: col.Id, SortBy: 'Random', Limit: 24 }).then(function (r) { return r.Items; }), { poster: true, onFill: onFill }));
-        });
+        }
+        setTimeout(function () { addGenres().catch(function (e) { console.warn(e); }); }, 2500);
       }).catch(function (e) { console.warn(e); });
     },
     leave: function () { offs.forEach(function (f) { f(); }); offs = []; }

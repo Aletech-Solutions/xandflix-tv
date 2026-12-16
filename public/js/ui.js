@@ -176,20 +176,33 @@
     return card;
   };
 
-  // A titled horizontal row. items may be an array or a promise of one.
+  // A titled horizontal row. items may be an array, a promise of one, or (lazy rows) a function returning
+  // either: the function runs only when row.xfLoad() is called, so rows below the fold cost nothing.
+  // A loader may resolve to {title, items} to rename the row.
   XF.row = function (title, items, opts) {
     opts = opts || {};
     var track = h('div.row-track', { dataset: { navRow: '' } });
-    var row = h('section.row' + (opts.poster ? '.row-poster' : ''), { dataset: { navGroup: '', navAnchor: '' } },
-      h('h2.row-title', title), track);
+    var titleEl = h('h2.row-title', title);
+    var row = h('section.row' + (opts.poster ? '.row-poster' : ''), { dataset: { navGroup: '', navAnchor: '' } }, titleEl, track);
     for (var i = 0; i < 6; i++) track.appendChild(h('div.card.card-skeleton' + (opts.poster ? '.card-poster' : '.card-wide')));
-    Promise.resolve(items).then(function (list) {
-      list = (list || []).filter(Boolean);
-      XF.clear(track);
-      if (list.length < (opts.minItems || 1)) { row.remove(); XF.emit('row-removed', row); return; }
-      list.forEach(function (it) { track.appendChild((opts.poster ? XF.posterCard : XF.wideCard)(it, opts)); });
-      if (opts.onFill) opts.onFill(row);
-    }).catch(function (e) { console.warn(title, e); row.remove(); });
+    var started = false;
+    row.xfLoad = function () {
+      if (started) return;
+      started = true;
+      row.classList.add('loading');
+      Promise.resolve(typeof items === 'function' ? items() : items).then(function (list) {
+        if (list && !Array.isArray(list) && list.items) { if (list.title) titleEl.textContent = list.title; list = list.items; }
+        list = (list || []).filter(Boolean);
+        row.classList.remove('loading');
+        XF.clear(track);
+        if (list.length < (opts.minItems || 1)) { row.remove(); XF.emit('row-removed', row); return; }
+        var frag = document.createDocumentFragment();
+        list.forEach(function (it) { frag.appendChild((opts.poster ? XF.posterCard : XF.wideCard)(it, opts)); });
+        track.appendChild(frag);
+        if (opts.onFill) opts.onFill(row);
+      }).catch(function (e) { console.warn(title, e); row.remove(); });
+    };
+    if (!opts.lazy) row.xfLoad();
     return row;
   };
 
