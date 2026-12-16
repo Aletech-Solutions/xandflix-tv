@@ -13,9 +13,11 @@ services:
       - ./public:/usr/share/nginx/html:ro
       - ./nginx.conf:/etc/nginx/templates/default.conf.template:ro
       - xf-img-cache:/var/cache/nginx/xf-img
+      - xf-meta-cache:/var/cache/nginx/xf-meta
     logging:
       driver: json-file
       options: { max-size: "5m", max-file: "2" }
 
 volumes:
   xf-img-cache:
+  xf-meta-cache:
