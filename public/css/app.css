@@ -321,6 +321,9 @@ body.playing .rail { display: none; }
 .big-icon .icon { width: 3.4rem; height: 3.4rem; }
 .big-icon.show { animation: pop .7s ease; }
 .player-loading { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; }
+.player-loading-box { display: flex; flex-direction: column; align-items: center; gap: 1.4rem; }
+.player-loading-msg { color: #fff; font-size: 1.5rem; font-weight: 600; text-shadow: 0 .1rem .6rem rgba(0, 0, 0, .8); }
+.player-loading-msg:empty { display: none; }
 .upnext { position: absolute; right: 3.4rem; bottom: 12rem; z-index: 3; display: none; }
 .upnext.show { display: block; animation: fadeUp .35s var(--ease); }
 .upnext-card { display: flex; gap: 1.4rem; width: 46rem; padding: 1.2rem; border-radius: .9rem; background: rgba(18, 18, 22, .94); border: 1px solid var(--line); box-shadow: 0 1.6rem 3rem rgba(0, 0, 0, .6); }

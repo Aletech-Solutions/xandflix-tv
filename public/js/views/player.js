@@ -57,7 +57,8 @@
         h('div.osd-top', btnExit, h('div', titleEl, subEl)),
         h('div.osd-bottom', h('div.osd-seek', { dataset: { navGroup: 'seek' } }, timeCur, seekbar, timeLeft), controls));
       var bigIcon = h('div.big-icon');
-      var loading = h('div.player-loading', XF.spinner());
+      var loadingMsg = h('div.player-loading-msg');
+      var loading = h('div.player-loading', h('div.player-loading-box', XF.spinner(), loadingMsg));
       var upNext = h('div.upnext', { dataset: { navGroup: 'upnext' } });
       var layer = h('div.player', { dataset: { navScope: '' } }, video, bigIcon, loading, upNext, osd);
       XF.clear(root).appendChild(layer);
@@ -78,7 +79,7 @@
       var s = session = {
         token: token, video: video, item: null, source: null, playSessionId: null, method: null,
         audioIndex: null, subtitleIndex: null, hls: null, started: false, progressTimer: null, hideTimer: null,
-        next: null, upNextShown: false, retried: false, offsetSec: 0
+        next: null, upNextShown: false, retried: false, offsetSec: 0, gen: 0, fallback: null
       };
 
       /* ---------- OSD visibility ---------- */
@@ -191,9 +192,15 @@
           XF.toast('Formato não suportado aqui, convertendo…');
           load({ forceTranscode: true, startSec: position() });
         } else {
-          XF.toast('Não foi possível reproduzir este vídeo.');
+          failPlayback('Não foi possível reproduzir este vídeo.');
         }
       });
+      // A stream that gave up: go back to the previous audio/subtitle choice when a switch is under way.
+      function failPlayback(msg) {
+        var fb = s.fallback;
+        s.fallback = null;
+        if (fb) fb(); else XF.toast(msg);
+      }
 
       /* ---------- remote keys ---------- */
       XF.nav.onKey(function (k) {
@@ -262,15 +269,17 @@
       function load(opts) {
         opts = opts || {};
         var startSec = opts.startSec || 0;
+        var myGen = ++s.gen;
         loading.style.display = '';
+        if (!opts.keepMsg && !s.fallback) loadingMsg.textContent = '';
         if (s.source && s.started) { s.stop(); s.started = false; }
         return Promise.all([api.playbackInfo(s.item.Id, {
           startTicks: Math.round(startSec * 1e7), audioIndex: s.audioIndex, subtitleIndex: s.subtitleIndex,
           // Jellyfin ignores AudioStreamIndex unless MediaSourceId is given too
-          mediaSourceId: s.source ? s.source.Id : ((s.item.MediaSources || [])[0] || {}).Id || s.item.Id, forceTranscode: opts.forceTranscode
+          mediaSourceId: s.source ? s.source.Id : ((s.item.MediaSources || [])[0] || {}).Id || s.item.Id, forceTranscode: opts.forceTranscode, noAudioCopy: startSec > 0
         }), XF.loadHls()]).then(function (res) {
           var pb = res[0];
-          if (!XF.alive(token)) return;
+          if (!XF.alive(token) || myGen !== s.gen) return;
           if (pb.ErrorCode) throw new Error(pb.ErrorCode);
           var src = pb.MediaSources[0];
           s.source = src;
@@ -300,7 +309,7 @@
               if (data.type === window.Hls.ErrorTypes.NETWORK_ERROR) { hls.startLoad(); return; }
               if (data.type === window.Hls.ErrorTypes.MEDIA_ERROR && !s.recovered) { s.recovered = true; hls.recoverMediaError(); return; }
               if (!s.retried) { s.retried = true; XF.toast('Convertendo o vídeo para este aparelho…'); load({ forceTranscode: true, startSec: position() }); return; }
-              XF.toast('Erro de reprodução: ' + data.details);
+              failPlayback('Erro de reprodução: ' + data.details);
             });
             hls.loadSource(url);
             hls.attachMedia(video);
@@ -320,7 +329,68 @@
             video.autoplay = false;
           }
           applyTextTrack();
+          watchStart(myGen, startSec);
         });
+      }
+      // After a (re)load: wait for real playback. A stream that never starts must not leave a black
+      // screen, so skip a hole at the start of the buffer, and past a timeout fall back (s.fallback).
+      function watchStart(myGen, startSec) {
+        var t0 = Date.now(), base = null, lastJump = 0;
+        var timer = setInterval(function () {
+          if (!XF.alive(token) || session !== s || myGen !== s.gen) { clearInterval(timer); return; }
+          var ct = video.currentTime || 0, ready = video.readyState >= 3 && !video.seeking;
+          if (ready) {
+            if (base == null) base = ct;
+            if (video.paused || ct - base >= 0.5) {
+              clearInterval(timer);
+              s.fallback = null;
+              loading.style.display = 'none';
+              loadingMsg.textContent = '';
+              return;
+            }
+          } else {
+            base = null;
+            loading.style.display = '';
+          }
+          var waited = Date.now() - t0;
+          if (!ready && waited > 4000 && Date.now() - lastJump > 3000) {
+            // the transcoder can start the picture a few seconds after the requested position;
+            // MSE then waits forever in the hole before the first buffered frame
+            for (var i = 0; i < video.buffered.length; i++) {
+              var bs = video.buffered.start(i);
+              if (bs > ct + 0.3 && bs - ct < 20) { lastJump = Date.now(); video.currentTime = bs + 0.1; break; }
+            }
+          }
+          if (waited > 60000) {
+            clearInterval(timer);
+            var fb = s.fallback;
+            s.fallback = null;
+            if (fb) fb(); else { loading.style.display = 'none'; loadingMsg.textContent = ''; XF.toast('O vídeo não iniciou. Tente de novo.'); }
+          }
+        }, 500);
+      }
+      // Reload the stream for an audio/subtitle change, then go back to the previous choice if it fails.
+      function switchStream(change, pos, forceTranscode, msg) {
+        var prev = { audio: s.audioIndex, sub: s.subtitleIndex };
+        if (change.audio != null) s.audioIndex = change.audio;
+        if (change.sub != null) s.subtitleIndex = change.sub;
+        loadingMsg.textContent = msg;
+        var reverted = false;
+        function revert() {
+          if (reverted || !XF.alive(token) || session !== s) return;
+          reverted = true;
+          s.fallback = null;
+          s.audioIndex = prev.audio; s.subtitleIndex = prev.sub;
+          XF.toast('Não foi possível trocar. Voltando ao anterior…');
+          loadingMsg.textContent = 'Voltando ao anterior…';
+          var def = s.source && s.source.DefaultAudioStreamIndex;
+          load({ startSec: pos, keepMsg: true, forceTranscode: change.audio != null && prev.audio !== def }).catch(function (e) {
+            loading.style.display = 'none';
+            XF.toast('Erro de reprodução: ' + e.message);
+          });
+        }
+        s.fallback = revert;
+        return load({ startSec: pos, forceTranscode: forceTranscode }).catch(revert);
       }
       // Subtitles are fetched and added as cues from script: a <track> element that is still loading
       // holds the video at "not ready", and Jellyfin may need minutes to extract embedded subtitles.
@@ -402,19 +472,17 @@
           layer.classList.remove('menu-open');
           var pos = position();
           if (v.audio != null && v.audio !== s.audioIndex) {
-            s.audioIndex = v.audio;
-            var defaultAudio = s.source.DefaultAudioStreamIndex;
-            load({ startSec: pos, forceTranscode: v.audio !== defaultAudio });
+            switchStream({ audio: v.audio }, pos, v.audio !== s.source.DefaultAudioStreamIndex, 'Trocando o áudio…');
             return;
           }
           if (v.sub != null && v.sub !== s.subtitleIndex) {
             var prev = streams.filter(function (x) { return x.Index === s.subtitleIndex; })[0];
             var next = streams.filter(function (x) { return x.Index === v.sub; })[0];
-            s.subtitleIndex = v.sub;
             var prevBurned = prev && prev.DeliveryMethod === 'Encode';
             var nextBurned = next && next.DeliveryMethod !== 'External';
-            if (prevBurned || nextBurned) load({ startSec: pos });
-            else { applyTextTrack(); report('progress'); }
+            if (prevBurned || nextBurned) { switchStream({ sub: v.sub }, pos, false, 'Aplicando a legenda…'); return; }
+            s.subtitleIndex = v.sub;
+            applyTextTrack(); report('progress');
           }
           showOsd(btnTracks);
         });

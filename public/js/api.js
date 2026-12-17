@@ -299,7 +299,7 @@
       EnableDirectStream: opts.forceTranscode ? false : true,
       EnableTranscoding: true,
       AllowVideoStreamCopy: true,
-      AllowAudioStreamCopy: true,
+      AllowAudioStreamCopy: !opts.noAudioCopy,
       AutoOpenLiveStream: true,
       IsPlayback: true
     });
